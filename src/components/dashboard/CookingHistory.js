@@ -50,30 +50,39 @@ export default function CookingHistory({ history = SAMPLE_HISTORY }) {
       </div>
 
       {/* History Items List */}
-      <div className="space-y-3">
-        {history.map((item, idx) => (
-          <div
-            key={idx}
-            className="p-3.5 bg-cream/40 border border-dark/10 rounded-xl flex items-center justify-between gap-3 hover:border-dark transition-all"
-          >
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <h4 className="text-sm font-serif font-bold text-dark">{item.name}</h4>
-                <Badge color="yellow">{item.difficulty}</Badge>
-              </div>
-              <p className="text-[10px] font-bold text-gray-400">
-                ⏱️ {item.time} min &middot; 🔥 {item.calories} kcal &middot; {item.date}
-              </p>
-            </div>
-            <Link
-              href={`/recipes/${item.id}?source=dashboard`}
-              className="flex-shrink-0 px-3 py-1.5 bg-white border border-dark rounded-lg text-xs font-bold text-dark hover:bg-dark hover:text-white transition-colors"
+      {history && history.length > 0 ? (
+        <div className="space-y-3">
+          {history.map((item, idx) => (
+            <div
+              key={idx}
+              className="p-3.5 bg-cream/40 border border-dark/10 rounded-xl flex items-center justify-between gap-3 hover:border-dark transition-all"
             >
-              View &rarr;
-            </Link>
-          </div>
-        ))}
-      </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <h4 className="text-sm font-serif font-bold text-dark">{item.name}</h4>
+                  <Badge color="yellow">{item.difficulty || "Easy"}</Badge>
+                </div>
+                <p className="text-[10px] font-bold text-gray-400">
+                  ⏱️ {item.time || 20} min &middot; 🔥 {item.calories} kcal &middot; {item.date}
+                </p>
+              </div>
+              <Link
+                href={`/recipes/${item.id || encodeURIComponent((item.name || "recipe").toLowerCase().replace(/\s+/g, "-"))}?source=dashboard`}
+                className="flex-shrink-0 px-3 py-1.5 bg-white border border-dark rounded-lg text-xs font-bold text-dark hover:bg-dark hover:text-white transition-colors"
+              >
+                View &rarr;
+              </Link>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="p-6 text-center bg-cream/30 border border-dashed border-dark/20 rounded-xl space-y-2">
+          <p className="text-xs font-bold text-gray-500">No cooked meals logged yet</p>
+          <p className="text-[11px] text-gray-400 font-medium">
+            Generate AI recipes or click <strong>"+ Log a Meal"</strong> above to track your cooking history!
+          </p>
+        </div>
+      )}
     </div>
   );
 }

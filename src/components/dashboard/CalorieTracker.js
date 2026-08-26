@@ -37,14 +37,14 @@ const SAMPLE_WEEKLY = [
 
 export default function CalorieTracker({
   targetCal = 2000,
+  weeklyData = SAMPLE_WEEKLY,
+  todayCalories = 0,
   onLogMeal,
 }) {
   const [activeTab, setActiveTab] = useState("bar"); // "bar" or "line"
-  const [weeklyData, setWeeklyData] = useState(SAMPLE_WEEKLY);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Today's calories calculation (using Sunday as today in sample data)
-  const todayCalories = weeklyData[weeklyData.length - 1].calories;
+  // Today's calories percentage calculation
   const pct = Math.min(Math.round((todayCalories / targetCal) * 100), 100);
 
   // Circular gauge SVG parameters

@@ -1,16 +1,43 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import StreakBadge from "@/components/dashboard/StreakBadge";
 import GoalsSummary from "@/components/dashboard/GoalsSummary";
 import CalorieTracker from "@/components/dashboard/CalorieTracker";
 import CookingHistory from "@/components/dashboard/CookingHistory";
-import { logCalories, getUserProfile } from "@/lib/firestore/users";
+import { logCalories, getCalorieLogs, getUserProfile, updateUserProfile } from "@/lib/firestore/users";
+
+function getWeekDays() {
+  const now = new Date();
+  const currentDay = now.getDay(); // 0 = Sun, 1 = Mon, ...
+  const distToMon = currentDay === 0 ? -6 : 1 - currentDay;
+  const monday = new Date(now);
+  monday.setDate(now.getDate() + distToMon);
+
+  const days = [];
+  const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const dayShorts = ["M", "T", "W", "T", "F", "S", "S"];
+  const todayStr = now.toISOString().split("T")[0];
+
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    const dateStr = d.toISOString().split("T")[0];
+    days.push({
+      short: dayShorts[i],
+      full: dayNames[i],
+      dateStr,
+      isToday: dateStr === todayStr,
+    });
+  }
+  return days;
+}
 
 export default function DashboardPage() {
   const { user, updateUserDisplayName } = useAuth();
+  const uid = user?.uid || "demo-user";
 
   const [userGoals, setUserGoals] = useState({
     goal: "Weight Loss",
@@ -19,33 +46,185 @@ export default function DashboardPage() {
     targetWeight: 68,
   });
 
-  useEffect(() => {
-    const targetUid = user?.uid || "demo-user";
-    async function fetchProfile() {
+  const [weeklyData, setWeeklyData] = useState([]);
+  const [todayCalories, setTodayCalories] = useState(0);
+  const [streakCount, setStreakCount] = useState(0);
+  const [weekDaysStatus, setWeekDaysStatus] = useState([]);
+  const [cookingHistory, setCookingHistory] = useState([]);
+
+  // Load real-time goals, logs, and history
+  const loadDashboardData = useCallback(async () => {
+    const weekDays = getWeekDays();
+    const todayStr = new Date().toISOString().split("T")[0];
+
+    // 1. Goals
+    let currentGoals = {
+      goal: "Weight Loss",
+      targetCal: 2000,
+      weight: 72,
+      targetWeight: 68,
+    };
+
+    if (typeof window !== "undefined") {
       try {
-        const prof = await getUserProfile(targetUid);
-        if (prof?.displayName) {
-          updateUserDisplayName?.(prof.displayName);
+        const storedGoals = localStorage.getItem("user_goals_" + uid);
+        if (storedGoals) {
+          currentGoals = { ...currentGoals, ...JSON.parse(storedGoals) };
         }
       } catch (e) {}
     }
-    if (user?.uid) fetchProfile();
-  }, [user?.uid]);
 
-  const handleUpdateGoals = (newGoals) => {
-    setUserGoals(newGoals);
-  };
-
-  const handleLogMeal = async (mealData) => {
-    // If logged in, persist to Firestore
     if (user?.uid) {
       try {
-        const todayStr = new Date().toISOString().split("T")[0];
-        await logCalories(user.uid, todayStr, mealData);
+        const prof = await getUserProfile(user.uid);
+        if (prof?.displayName) updateUserDisplayName?.(prof.displayName);
+        if (prof?.goals) {
+          currentGoals = { ...currentGoals, ...prof.goals };
+        }
+      } catch (e) {}
+    }
+
+    setUserGoals(currentGoals);
+
+    // 2. Calorie Logs (Weekly Breakdown & Today's Total)
+    let logsMap = {};
+    if (typeof window !== "undefined") {
+      try {
+        const storedLogs = localStorage.getItem("calorie_logs_" + uid);
+        if (storedLogs) logsMap = JSON.parse(storedLogs);
+      } catch (e) {}
+    }
+
+    if (user?.uid) {
+      try {
+        const firestoreLogs = await getCalorieLogs(user.uid);
+        if (Array.isArray(firestoreLogs)) {
+          firestoreLogs.forEach((entry) => {
+            if (entry.dateId && entry.totalCalories !== undefined) {
+              logsMap[entry.dateId] = entry.meals || [];
+            }
+          });
+        }
+      } catch (e) {}
+    }
+
+    // Build weekly data array for Chart
+    const computedWeekly = weekDays.map((day) => {
+      const dayMeals = logsMap[day.dateStr] || [];
+      const cal = dayMeals.reduce((sum, m) => sum + (Number(m.calories) || 0), 0);
+      return {
+        day: day.full,
+        dateStr: day.dateStr,
+        calories: cal,
+      };
+    });
+
+    setWeeklyData(computedWeekly);
+
+    // Today's calories
+    const todayEntry = computedWeekly.find((d) => d.dateStr === todayStr);
+    const todayCalSum = todayEntry ? todayEntry.calories : 0;
+    setTodayCalories(todayCalSum);
+
+    // 3. Week days status & Streak calculation
+    let currentStreak = 0;
+    const daysWithStatus = weekDays.map((day) => {
+      const dayEntry = computedWeekly.find((d) => d.dateStr === day.dateStr);
+      const isCooked = dayEntry && dayEntry.calories > 0;
+      return {
+        short: day.short,
+        full: day.full,
+        cooked: isCooked,
+      };
+    });
+
+    // Calculate active streak
+    for (let i = daysWithStatus.length - 1; i >= 0; i--) {
+      if (daysWithStatus[i].cooked) {
+        currentStreak++;
+      } else {
+        const dayObj = weekDays[i];
+        if (dayObj.isToday) continue;
+        break;
+      }
+    }
+
+    setStreakCount(currentStreak);
+    setWeekDaysStatus(daysWithStatus);
+
+    // 4. Cooking History
+    let historyList = [];
+    if (typeof window !== "undefined") {
+      try {
+        const storedHistory = localStorage.getItem("cooking_history_" + uid);
+        if (storedHistory) {
+          historyList = JSON.parse(storedHistory);
+        }
+      } catch (e) {}
+    }
+
+    setCookingHistory(historyList);
+  }, [uid, user?.uid, updateUserDisplayName]);
+
+  useEffect(() => {
+    loadDashboardData();
+  }, [loadDashboardData]);
+
+  // Handler for updating goals
+  const handleUpdateGoals = async (newGoals) => {
+    setUserGoals(newGoals);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("user_goals_" + uid, JSON.stringify(newGoals));
+      } catch (e) {}
+    }
+    if (user?.uid) {
+      try {
+        await updateUserProfile(user.uid, { goals: newGoals });
+      } catch (e) {}
+    }
+  };
+
+  // Handler for logging a meal
+  const handleLogMeal = async (mealData) => {
+    const todayStr = new Date().toISOString().split("T")[0];
+    const newMealItem = {
+      id: mealData.name.toLowerCase().replace(/\s+/g, "-"),
+      name: mealData.name,
+      calories: Number(mealData.calories),
+      category: mealData.category || "Lunch",
+      time: 20,
+      difficulty: "Easy",
+      date: "Today, " + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      loggedAt: new Date().toISOString(),
+    };
+
+    // 1. Update local storage logs
+    if (typeof window !== "undefined") {
+      try {
+        const storedLogs = JSON.parse(localStorage.getItem("calorie_logs_" + uid) || "{}");
+        const todayMeals = storedLogs[todayStr] || [];
+        storedLogs[todayStr] = [...todayMeals, newMealItem];
+        localStorage.setItem("calorie_logs_" + uid, JSON.stringify(storedLogs));
+
+        // Update cooking history
+        const storedHistory = JSON.parse(localStorage.getItem("cooking_history_" + uid) || "[]");
+        const updatedHistory = [newMealItem, ...storedHistory.filter((h) => h.name !== newMealItem.name)].slice(0, 10);
+        localStorage.setItem("cooking_history_" + uid, JSON.stringify(updatedHistory));
+      } catch (e) {}
+    }
+
+    // 2. Persist to Firestore if user logged in
+    if (user?.uid) {
+      try {
+        await logCalories(user.uid, todayStr, newMealItem);
       } catch (err) {
         console.warn("Firestore calorie log warning:", err);
       }
     }
+
+    // 3. Reload dashboard state instantly
+    await loadDashboardData();
   };
 
   if (!user) {
@@ -111,7 +290,7 @@ export default function DashboardPage() {
 
         {/* Top Grid: Streak Badge + Goals Summary */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <StreakBadge streakCount={5} />
+          <StreakBadge streakCount={streakCount} weekDays={weekDaysStatus} />
           <GoalsSummary
             initialGoal={userGoals.goal}
             initialTargetCal={userGoals.targetCal}
@@ -124,11 +303,13 @@ export default function DashboardPage() {
         {/* Calorie Tracker (Charts + Progress + Log Meal) */}
         <CalorieTracker
           targetCal={userGoals.targetCal}
+          weeklyData={weeklyData}
+          todayCalories={todayCalories}
           onLogMeal={handleLogMeal}
         />
 
         {/* Recent Cooking History */}
-        <CookingHistory />
+        <CookingHistory history={cookingHistory} />
       </div>
     </main>
   );

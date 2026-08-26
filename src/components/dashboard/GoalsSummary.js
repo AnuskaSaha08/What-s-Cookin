@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 export default function GoalsSummary({
   initialGoal = "Weight Loss",
@@ -14,6 +14,13 @@ export default function GoalsSummary({
   const [targetCal, setTargetCal] = useState(initialTargetCal);
   const [weight, setWeight] = useState(initialWeight);
   const [targetWeight, setTargetWeight] = useState(initialTargetWeight);
+
+  useEffect(() => {
+    setGoal(initialGoal);
+    setTargetCal(initialTargetCal);
+    setWeight(initialWeight);
+    setTargetWeight(initialTargetWeight);
+  }, [initialGoal, initialTargetCal, initialWeight, initialTargetWeight]);
 
   const handleSave = (e) => {
     e.preventDefault();

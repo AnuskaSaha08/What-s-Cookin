@@ -5,6 +5,27 @@ import Badge from "@/components/ui/Badge";
 
 const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
+function parseMeal(meal) {
+  if (!meal) return { title: "", description: "", cal: 400 };
+  if (typeof meal === "object") {
+    return {
+      title: meal.name || meal.title || "Healthy Meal",
+      description: meal.description || "",
+      cal: meal.cal || 400,
+    };
+  }
+  const str = String(meal).trim();
+  const dashIndex = str.indexOf(" - ");
+  if (dashIndex !== -1) {
+    return {
+      title: str.slice(0, dashIndex).trim(),
+      description: str.slice(dashIndex + 3).trim(),
+      cal: 400,
+    };
+  }
+  return { title: str, description: "", cal: 400 };
+}
+
 export default function WeeklyPlanGrid({
   plan = null,
   onSavePlan,
@@ -36,7 +57,7 @@ export default function WeeklyPlanGrid({
           </div>
           <div>
             <h3 className="text-lg font-bold">Your Active 7-Day Plan</h3>
-            <p className="text-xs text-gray-500">Mon–Sun personalized meal schedule</p>
+            <p className="text-xs text-gray-500">Mon–Sun personalized horizontal meal schedule</p>
           </div>
         </div>
 
@@ -58,88 +79,150 @@ export default function WeeklyPlanGrid({
         </div>
       </div>
 
-      {/* Grid Container (Scrollable on small screens) */}
-      <div className="overflow-x-auto pb-4">
-        <div className="min-w-[900px] grid grid-cols-7 gap-3">
-          {DAYS_OF_WEEK.map((day) => {
-            const dayMeals = plan[day] || {};
+      {/* Horizontal Day Cards List */}
+      <div className="space-y-4">
+        {DAYS_OF_WEEK.map((day) => {
+          const dayMeals = plan[day] || {};
 
-            const bName = typeof dayMeals.Breakfast === "object" ? dayMeals.Breakfast?.name : dayMeals.Breakfast;
-            const bCal = (typeof dayMeals.Breakfast === "object" ? dayMeals.Breakfast?.cal : 350) || 350;
+          const bMeal = parseMeal(dayMeals.Breakfast);
+          const bCal = (typeof dayMeals.Breakfast === "object" ? dayMeals.Breakfast?.cal : 350) || 350;
 
-            const lName = typeof dayMeals.Lunch === "object" ? dayMeals.Lunch?.name : dayMeals.Lunch;
-            const lCal = (typeof dayMeals.Lunch === "object" ? dayMeals.Lunch?.cal : 500) || 500;
+          const lMeal = parseMeal(dayMeals.Lunch);
+          const lCal = (typeof dayMeals.Lunch === "object" ? dayMeals.Lunch?.cal : 500) || 500;
 
-            const dName = typeof dayMeals.Dinner === "object" ? dayMeals.Dinner?.name : dayMeals.Dinner;
-            const dCal = (typeof dayMeals.Dinner === "object" ? dayMeals.Dinner?.cal : 550) || 550;
+          const dMeal = parseMeal(dayMeals.Dinner);
+          const dCal = (typeof dayMeals.Dinner === "object" ? dayMeals.Dinner?.cal : 550) || 550;
 
-            const totalCal = bCal + lCal + dCal;
+          const totalCal = bCal + lCal + dCal;
 
-            return (
-              <div
-                key={day}
-                className="bg-white border-2 border-dark rounded-2xl overflow-hidden card-shadow-sm flex flex-col justify-between"
-              >
-                {/* Day Header */}
-                <div className="bg-brand-yellow/30 border-b-2 border-dark p-3 text-center">
-                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-dark">{day}</h4>
-                  <span className="text-[10px] font-bold text-gray-500">{totalCal} kcal total</span>
+          return (
+            <div
+              key={day}
+              className="bg-white border-2 border-dark rounded-2xl overflow-hidden card-shadow p-5 flex flex-col lg:flex-row items-stretch gap-4 transition-all hover:border-brand-orange/60"
+            >
+              {/* Day Header Badge / Sidebar */}
+              <div className="lg:w-44 flex-shrink-0 bg-brand-yellow/20 border-2 border-dark rounded-xl p-4 flex flex-col justify-between items-center text-center">
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-gray-500">
+                    Day Schedule
+                  </span>
+                  <h4 className="text-xl font-serif font-bold text-dark mt-0.5">{day}</h4>
                 </div>
 
-                {/* Meals Column */}
-                <div className="p-3 space-y-3 flex-1 flex flex-col justify-around">
-                  {/* Breakfast */}
-                  <div className="p-2.5 bg-cream/50 border border-dark/10 rounded-xl space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-brand-orange uppercase">🥣 Breakfast</span>
-                      <span className="text-[9px] font-bold text-gray-400">{bCal} kcal</span>
-                    </div>
-                    <Link
-                      href={`/recipes/${encodeURIComponent((bName || "Oatmeal").toLowerCase().replace(/\s+/g, "-"))}?source=meal-planner`}
-                      className="text-xs font-bold text-dark hover:text-brand-orange line-clamp-2 leading-snug block"
-                    >
-                      {bName || "Healthy Breakfast"}
-                    </Link>
-                  </div>
-
-                  {/* Lunch */}
-                  <div className="p-2.5 bg-cream/50 border border-dark/10 rounded-xl space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-brand-green uppercase">🥗 Lunch</span>
-                      <span className="text-[9px] font-bold text-gray-400">{lCal} kcal</span>
-                    </div>
-                    <Link
-                      href={`/recipes/${encodeURIComponent((lName || "Salad").toLowerCase().replace(/\s+/g, "-"))}?source=meal-planner`}
-                      className="text-xs font-bold text-dark hover:text-brand-orange line-clamp-2 leading-snug block"
-                    >
-                      {lName || "Nourishing Lunch"}
-                    </Link>
-                  </div>
-
-                  {/* Dinner */}
-                  <div className="p-2.5 bg-cream/50 border border-dark/10 rounded-xl space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-purple-600 uppercase">🍲 Dinner</span>
-                      <span className="text-[9px] font-bold text-gray-400">{dCal} kcal</span>
-                    </div>
-                    <Link
-                      href={`/recipes/${encodeURIComponent((dName || "Dinner").toLowerCase().replace(/\s+/g, "-"))}?source=meal-planner`}
-                      className="text-xs font-bold text-dark hover:text-brand-orange line-clamp-2 leading-snug block"
-                    >
-                      {dName || "Satisfying Dinner"}
-                    </Link>
+                <div className="my-3 space-y-1.5 w-full">
+                  <div className="px-3 py-1 bg-white border border-dark/30 rounded-full text-xs font-extrabold text-brand-orange shadow-sm inline-block">
+                    🔥 {totalCal} kcal
                   </div>
                 </div>
 
-                {/* Day Footer */}
-                <div className="p-2 bg-cream/30 border-t border-dark/10 text-center">
+                <div>
                   <Badge color="green">Complete</Badge>
                 </div>
               </div>
-            );
-          })}
-        </div>
+
+              {/* 3 Meals Horizontal Row Container */}
+              <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-3">
+                {/* Breakfast Card */}
+                <div className="p-4 bg-amber-50/50 border-2 border-amber-200/80 rounded-xl flex flex-col justify-between space-y-3 hover:bg-amber-50 hover:border-brand-orange transition-all">
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-extrabold text-amber-700 uppercase tracking-wide flex items-center gap-1.5">
+                        🥣 Breakfast
+                      </span>
+                      <span className="text-[10px] font-extrabold px-2.5 py-0.5 bg-amber-100 border border-amber-300 rounded-full text-amber-800">
+                        {bCal} kcal
+                      </span>
+                    </div>
+                    <Link
+                      href={`/recipes/${encodeURIComponent((bMeal.title || "Oatmeal").toLowerCase().replace(/\s+/g, "-"))}?source=meal-planner`}
+                      className="text-sm font-bold text-dark hover:text-brand-orange leading-tight block mb-1"
+                    >
+                      {bMeal.title || "Healthy Breakfast"}
+                    </Link>
+                    {bMeal.description && (
+                      <p className="text-xs text-gray-600 font-medium line-clamp-3 leading-relaxed">
+                        {bMeal.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <Link
+                    href={`/recipes/${encodeURIComponent((bMeal.title || "Oatmeal").toLowerCase().replace(/\s+/g, "-"))}?source=meal-planner`}
+                    className="text-[11px] font-bold text-brand-orange hover:underline inline-flex items-center gap-1 pt-1"
+                  >
+                    View Recipe &rarr;
+                  </Link>
+                </div>
+
+                {/* Lunch Card */}
+                <div className="p-4 bg-emerald-50/50 border-2 border-emerald-200/80 rounded-xl flex flex-col justify-between space-y-3 hover:bg-emerald-50 hover:border-brand-green transition-all">
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-extrabold text-emerald-700 uppercase tracking-wide flex items-center gap-1.5">
+                        🥗 Lunch
+                      </span>
+                      <span className="text-[10px] font-extrabold px-2.5 py-0.5 bg-emerald-100 border border-emerald-300 rounded-full text-emerald-800">
+                        {lCal} kcal
+                      </span>
+                    </div>
+                    <Link
+                      href={`/recipes/${encodeURIComponent((lMeal.title || "Salad").toLowerCase().replace(/\s+/g, "-"))}?source=meal-planner`}
+                      className="text-sm font-bold text-dark hover:text-brand-orange leading-tight block mb-1"
+                    >
+                      {lMeal.title || "Nourishing Lunch"}
+                    </Link>
+                    {lMeal.description && (
+                      <p className="text-xs text-gray-600 font-medium line-clamp-3 leading-relaxed">
+                        {lMeal.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <Link
+                    href={`/recipes/${encodeURIComponent((lMeal.title || "Salad").toLowerCase().replace(/\s+/g, "-"))}?source=meal-planner`}
+                    className="text-[11px] font-bold text-brand-green hover:underline inline-flex items-center gap-1 pt-1"
+                  >
+                    View Recipe &rarr;
+                  </Link>
+                </div>
+
+                {/* Dinner Card */}
+                <div className="p-4 bg-purple-50/50 border-2 border-purple-200/80 rounded-xl flex flex-col justify-between space-y-3 hover:bg-purple-50 hover:border-purple-500 transition-all">
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-extrabold text-purple-700 uppercase tracking-wide flex items-center gap-1.5">
+                        🍲 Dinner
+                      </span>
+                      <span className="text-[10px] font-extrabold px-2.5 py-0.5 bg-purple-100 border border-purple-300 rounded-full text-purple-800">
+                        {dCal} kcal
+                      </span>
+                    </div>
+                    <Link
+                      href={`/recipes/${encodeURIComponent((dMeal.title || "Dinner").toLowerCase().replace(/\s+/g, "-"))}?source=meal-planner`}
+                      className="text-sm font-bold text-dark hover:text-brand-orange leading-tight block mb-1"
+                    >
+                      {dMeal.title || "Satisfying Dinner"}
+                    </Link>
+                    {dMeal.description && (
+                      <p className="text-xs text-gray-600 font-medium line-clamp-3 leading-relaxed">
+                        {dMeal.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <Link
+                    href={`/recipes/${encodeURIComponent((dMeal.title || "Dinner").toLowerCase().replace(/\s+/g, "-"))}?source=meal-planner`}
+                    className="text-[11px] font-bold text-purple-600 hover:underline inline-flex items-center gap-1 pt-1"
+                  >
+                    View Recipe &rarr;
+                  </Link>
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
+
