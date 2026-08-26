@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>What's Cookin' — AI Recipe Generator</title>
+  <meta name="description" content="Turn any ingredients into chef-level meals. What's Cookin' uses AI to generate personalized recipes, scan your fridge, plan your week, and guide you through cooking — step by step." />
+
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'cream':        '#FDF9F0',
+            'brand-orange': '#FF5C00',
+            'brand-green':  '#4ADE80',
+            'brand-yellow': '#FCD34D',
+            'brand-purple': '#A78BFA',
+            'dark':         '#0F0F0F',
+          },
+          fontFamily: {
+            'sans':  ['Plus Jakarta Sans', 'sans-serif'],
+            'serif': ['Playfair Display', 'serif'],
+          },
+          keyframes: {
+            float: {
+              '0%, 100%': { transform: 'translateY(0px)' },
+              '50%':       { transform: 'translateY(-12px)' },
+            },
+            marquee: {
+              '0%':   { transform: 'translateX(0%)' },
+              '100%': { transform: 'translateX(-50%)' },
+            },
+          },
+          animation: {
+            float:   'float 4s ease-in-out infinite',
+            marquee: 'marquee 30s linear infinite',
+          },
+        }
+      }
+    }
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet"/>
+
+  <style>
+    body { background-color: #FDF9F0; }
+
+    /* Hard offset shadow — the neo-brutalist signature */
+    .card-shadow   { box-shadow: 5px 5px 0px 0px #0F0F0F; }
+    .card-shadow-sm{ box-shadow: 3px 3px 0px 0px #0F0F0F; }
+    .btn-shadow    { box-shadow: 4px 4px 0px 0px #0F0F0F; }
+    .btn-shadow-sm { box-shadow: 3px 3px 0px 0px #0F0F0F; }
+
+    .card-shadow:hover    { transform: translate(-2px,-2px); box-shadow: 7px 7px 0px 0px #0F0F0F; }
+    .card-shadow-sm:hover { transform: translate(-2px,-2px); box-shadow: 5px 5px 0px 0px #0F0F0F; }
+
+    .card-shadow, .card-shadow-sm { transition: all 0.2s ease; }
+
+    /* Ticker tape */
+    .marquee-track { display:flex; width:max-content; }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width:6px; }
+    ::-webkit-scrollbar-track { background:#FDF9F0; }
+    ::-webkit-scrollbar-thumb { background:#0F0F0F; border-radius:3px; }
+
+    /* Wavy underline SVG accent */
+    .heading-underline {
+      position: relative;
+      display: inline-block;
+    }
+    .heading-underline::after {
+      content: '';
+      position: absolute;
+      left: 0; bottom: -6px;
+      width: 100%; height: 6px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 8'%3E%3Cpath d='M0 4 Q 25 0 50 4 Q 75 8 100 4 Q 125 0 150 4 Q 175 8 200 4' fill='none' stroke='%23FF5C00' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: repeat-x;
+      background-size: 200px 8px;
+    }
+
+    /* Step connector line */
+    .step-line::after {
+      content:'';
+      position:absolute;
+      top:50%; right:-60%;
+      width:120%; height:2px;
+      background: repeating-linear-gradient(90deg, #0F0F0F 0, #0F0F0F 6px, transparent 6px, transparent 14px);
+    }
+
+    /* Noise overlay for hero depth */
+    .noise-bg {
+      position: relative;
+    }
+    .noise-bg::before {
+      content:'';
+      position:absolute;
+      inset:0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events:none;
+      z-index:0;
+      border-radius: inherit;
+    }
+  </style>
+</head>
+<body class="font-sans text-dark antialiased overflow-x-hidden">
+
+<!-- ═══════════════════════════════════════ HEADER ═══════════════════════════════════════ -->
+<header class="container mx-auto px-6 py-5 sticky top-0 z-50 bg-cream/90 backdrop-blur-sm">
+  <nav class="flex items-center justify-between">
+    <!-- Logo -->
+    <a href="#" class="flex items-center gap-2" id="logo-link">
+      <div class="w-8 h-8 bg-brand-orange border-2 border-dark rounded-md flex items-center justify-center btn-shadow-sm">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="16" height="16"><path d="M11 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6v18Zm2 0V3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6Z"/></svg>
+      </div>
+      <span class="text-xl font-extrabold tracking-tight">What's Cookin'</span>
+    </a>
+
+    <!-- Nav Links -->
+    <div class="hidden md:flex items-center space-x-8 font-semibold text-sm">
+      <a href="#features"   class="hover:text-brand-orange transition-colors">Features</a>
+      <a href="#how-it-works" class="hover:text-brand-orange transition-colors">How It Works</a>
+      <a href="#ingredients" class="hover:text-brand-orange transition-colors">Ingredients</a>
+      <a href="#meal-planner" class="hover:text-brand-orange transition-colors">Meal Planner</a>
+    </div>
+
+    <!-- CTA -->
+    <div class="flex items-center gap-3">
+      <a href="#" id="signin-link" class="hidden md:inline-block font-semibold text-sm hover:text-brand-orange transition-colors">Sign In</a>
+      <a href="#" id="getstarted-btn" class="px-5 py-2.5 bg-dark text-cream text-sm font-bold rounded-md border-2 border-dark btn-shadow hover:bg-brand-orange transition-colors">
+        Get Started Free →
+      </a>
+    </div>
+  </nav>
+</header>
+
+
+<!-- ═══════════════════════════════════════ HERO ═══════════════════════════════════════ -->
+<main>
+<section class="container mx-auto px-6 pt-12 pb-24 relative overflow-hidden">
+
+  <!-- Floating blobs -->
+  <div class="absolute -top-10 -right-20 w-72 h-72 bg-brand-yellow/30 rounded-full blur-3xl -z-10"></div>
+  <div class="absolute bottom-0 -left-10 w-56 h-56 bg-brand-green/25 rounded-full blur-3xl -z-10"></div>
+
+  <!-- Decorative dots -->
+  <div class="absolute top-16 left-8 grid grid-cols-4 gap-2 -z-10 opacity-30">
+    <script>document.write(Array(16).fill('<div class="w-1.5 h-1.5 rounded-full bg-dark"></div>').join(''))</script>
+  </div>
+  <div class="absolute bottom-20 right-8 grid grid-cols-4 gap-2 -z-10 opacity-20">
+    <script>document.write(Array(16).fill('<div class="w-1.5 h-1.5 rounded-full bg-dark"></div>').join(''))</script>
+  </div>
+
+  <div class="flex flex-col lg:flex-row items-center gap-12 lg:gap-6">
+
+    <!-- LEFT — Copy -->
+    <div class="lg:w-[52%] relative z-10">
+      <!-- Badge -->
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 bg-brand-yellow border-2 border-dark rounded-full text-xs font-bold btn-shadow-sm mb-8">
+        <span class="w-2 h-2 rounded-full bg-dark animate-pulse"></span>
+        Powered by Gemini AI
+      </div>
+
+      <h1 class="text-5xl md:text-6xl xl:text-7xl font-serif font-bold leading-[1.1] mb-6">
+        Cook <span class="text-brand-orange italic">Anything</span><br/>
+        From Whatever<br/>
+        You <span class="heading-underline">Already Have</span>
+      </h1>
+
+      <p class="text-gray-600 text-lg mb-10 max-w-lg leading-relaxed font-medium">
+        Snap your fridge. Type your ingredients. Get chef-level recipes generated by AI — personalized to your diet, goals, and taste — in seconds.
+      </p>
+
+      <!-- Stats row -->
+      <div class="flex items-center gap-8 mb-10">
+        <div>
+          <p class="text-3xl font-extrabold text-dark">50K+</p>
+          <p class="text-xs text-gray-500 font-medium">Recipes Generated</p>
+        </div>
+        <div class="w-px h-10 bg-gray-300"></div>
+        <div>
+          <p class="text-3xl font-extrabold text-dark">4.9★</p>
+          <p class="text-xs text-gray-500 font-medium">User Rating</p>
+        </div>
+        <div class="w-px h-10 bg-gray-300"></div>
+        <div>
+          <p class="text-3xl font-extrabold text-dark">12K+</p>
+          <p class="text-xs text-gray-500 font-medium">Active Cooks</p>
+        </div>
+      </div>
+
+      <!-- CTA Buttons -->
+      <div class="flex flex-wrap items-center gap-4">
+        <a href="#" id="hero-order-btn" class="bg-brand-orange text-white px-8 py-4 rounded-md font-bold border-2 border-dark btn-shadow hover:bg-orange-600 transition-colors text-sm">
+          Start Cooking Free →
+        </a>
+        <a href="#how-it-works" id="hero-video-btn" class="flex items-center gap-3 font-semibold text-dark hover:text-brand-orange transition-colors text-sm">
+          <span class="flex items-center justify-center w-12 h-12 rounded-full bg-brand-green border-2 border-dark btn-shadow-sm hover:scale-105 transition-transform">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M5 3l14 9-14 9V3z"/></svg>
+          </span>
+          See How It Works
+        </a>
+      </div>
+    </div>
+
+    <!-- RIGHT — Hero Image + Floating Cards -->
+    <div class="lg:w-[48%] relative z-10 flex justify-center">
+
+      <!-- Main image frame -->
+      <div class="relative w-full max-w-lg">
+        <div class="bg-white border-2 border-dark rounded-2xl overflow-hidden card-shadow">
+          <img
+            src="hero_ingredients.png"
+            alt="Fresh ingredients on a cutting board with AI recipe app"
+            class="w-full h-80 object-cover"
+          />
+        </div>
+
+        <!-- Floating card — AI Badge -->
+        <div class="absolute -top-5 -right-5 bg-brand-yellow border-2 border-dark rounded-xl px-4 py-3 card-shadow-sm animate-float">
+          <p class="text-xs font-bold text-dark">🤖 AI Generated</p>
+          <p class="text-sm font-extrabold mt-0.5">Spicy Egg Fried Rice</p>
+          <p class="text-xs text-gray-600">18 min · Medium · 420 kcal</p>
+        </div>
+
+        <!-- Floating card — Match % -->
+        <div class="absolute -bottom-5 -left-5 bg-brand-green border-2 border-dark rounded-xl px-4 py-3 card-shadow-sm animate-float" style="animation-delay:1.5s">
+          <p class="text-xs font-bold">✅ Ingredient Match</p>
+          <div class="flex items-center gap-2 mt-1">
+            <div class="h-2 w-24 bg-dark/20 rounded-full overflow-hidden">
+              <div class="h-full bg-dark rounded-full" style="width:92%"></div>
+            </div>
+            <span class="text-sm font-extrabold">92%</span>
+          </div>
+          <p class="text-[10px] text-gray-700 mt-1">Missing: Sesame Oil</p>
+        </div>
+
+        <!-- Floating card — Cuisine Filter -->
+        <div class="absolute bottom-10 -right-8 bg-white border-2 border-dark rounded-xl px-3 py-2 card-shadow-sm animate-float" style="animation-delay:0.8s">
+          <p class="text-[10px] font-bold text-gray-500 uppercase tracking-wide">Cuisine</p>
+          <div class="flex gap-1 mt-1 flex-wrap">
+            <span class="px-2 py-0.5 bg-brand-orange/10 border border-brand-orange rounded-full text-[10px] font-bold text-brand-orange">Indian</span>
+            <span class="px-2 py-0.5 bg-dark/5 border border-dark/20 rounded-full text-[10px] font-bold">Italian</span>
+            <span class="px-2 py-0.5 bg-dark/5 border border-dark/20 rounded-full text-[10px] font-bold">Mexican</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════ TICKER TAPE ═══════════════════════════════════════ -->
+<div class="border-y-2 border-dark bg-brand-orange py-3 overflow-hidden">
+  <div class="marquee-track animate-marquee">
+    <div class="flex items-center gap-10 px-6 text-white font-bold text-sm uppercase tracking-wide whitespace-nowrap">
+      <span>🍱 AI Recipe Generator</span><span>·</span>
+      <span>📸 Fridge Scanner</span><span>·</span>
+      <span>📅 Smart Meal Planner</span><span>·</span>
+      <span>🛒 Grocery List Builder</span><span>·</span>
+      <span>🔥 Nutrition Analyzer</span><span>·</span>
+      <span>🎙️ Voice Chef Assistant</span><span>·</span>
+      <span>♻️ Leftover Optimizer</span><span>·</span>
+      <span>🔀 Recipe Remix</span><span>·</span>
+      <!-- Duplicate for seamless loop -->
+      <span>🍱 AI Recipe Generator</span><span>·</span>
+      <span>📸 Fridge Scanner</span><span>·</span>
+      <span>📅 Smart Meal Planner</span><span>·</span>
+      <span>🛒 Grocery List Builder</span><span>·</span>
+      <span>🔥 Nutrition Analyzer</span><span>·</span>
+      <span>🎙️ Voice Chef Assistant</span><span>·</span>
+      <span>♻️ Leftover Optimizer</span><span>·</span>
+      <span>🔀 Recipe Remix</span><span>·</span>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════ HOW IT WORKS ═══════════════════════════════════════ -->
+<section id="how-it-works" class="container mx-auto px-6 py-24">
+  <div class="text-center mb-16">
+    <span class="inline-block px-4 py-1 bg-brand-purple/20 border-2 border-brand-purple rounded-full text-xs font-bold uppercase tracking-widest text-brand-purple mb-4">Simple Process</span>
+    <h2 class="text-4xl md:text-5xl font-serif font-bold">
+      From Fridge to Fork<br/>in <span class="text-brand-orange">3 Steps</span>
+    </h2>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-8 relative">
+
+    <!-- Step 1 -->
+    <div class="bg-brand-yellow border-2 border-dark rounded-2xl p-8 card-shadow relative">
+      <div class="w-14 h-14 bg-dark text-cream rounded-xl border-2 border-dark flex items-center justify-center font-serif font-bold text-2xl mb-6 btn-shadow">1</div>
+      <h3 class="text-2xl font-serif font-bold mb-3">Tell Us What You Have</h3>
+      <p class="text-gray-700 text-sm leading-relaxed">Type your ingredients or snap a photo of your fridge. Our AI vision detects everything inside automatically.</p>
+      <div class="mt-6 flex flex-wrap gap-2">
+        <span class="px-3 py-1 bg-dark text-cream text-xs font-bold rounded-full">🥚 Eggs</span>
+        <span class="px-3 py-1 bg-dark text-cream text-xs font-bold rounded-full">🧅 Onion</span>
+        <span class="px-3 py-1 bg-dark text-cream text-xs font-bold rounded-full">🍅 Tomato</span>
+        <span class="px-3 py-1 bg-white border border-dark text-xs font-bold rounded-full">+ 4 more</span>
+      </div>
+    </div>
+
+    <!-- Connector -->
+    <div class="hidden md:flex items-center justify-center absolute top-1/2 left-[33%] -translate-y-1/2 -translate-x-1/2 w-12 z-10">
+      <div class="w-full h-0.5 bg-dark border-t-2 border-dashed border-dark"></div>
+      <svg class="absolute -right-2 text-dark" width="12" height="12" viewBox="0 0 12 12"><path d="M0 6h10M6 1l5 5-5 5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+    </div>
+
+    <!-- Step 2 -->
+    <div class="bg-brand-green border-2 border-dark rounded-2xl p-8 card-shadow md:mt-8 relative">
+      <div class="w-14 h-14 bg-dark text-cream rounded-xl border-2 border-dark flex items-center justify-center font-serif font-bold text-2xl mb-6 btn-shadow">2</div>
+      <h3 class="text-2xl font-serif font-bold mb-3">Set Your Preferences</h3>
+      <p class="text-gray-700 text-sm leading-relaxed">Choose cuisine, dietary filters, calorie target, spice level, and cooking time. The AI respects every constraint.</p>
+      <div class="mt-6 grid grid-cols-2 gap-2">
+        <span class="px-3 py-1.5 bg-dark text-cream text-xs font-bold rounded-lg text-center">🥗 High Protein</span>
+        <span class="px-3 py-1.5 bg-dark text-cream text-xs font-bold rounded-lg text-center">🌶️ Spicy</span>
+        <span class="px-3 py-1.5 bg-dark text-cream text-xs font-bold rounded-lg text-center">⏱ Under 30 min</span>
+        <span class="px-3 py-1.5 bg-dark text-cream text-xs font-bold rounded-lg text-center">🇮🇳 Indian</span>
+      </div>
+    </div>
+
+    <!-- Step 3 -->
+    <div class="bg-brand-purple/20 border-2 border-dark rounded-2xl p-8 card-shadow relative">
+      <div class="w-14 h-14 bg-dark text-cream rounded-xl border-2 border-dark flex items-center justify-center font-serif font-bold text-2xl mb-6 btn-shadow">3</div>
+      <h3 class="text-2xl font-serif font-bold mb-3">Get Your Recipe</h3>
+      <p class="text-gray-700 text-sm leading-relaxed">Instantly receive a complete recipe with instructions, timers, full nutrition breakdown, and a step-by-step cooking guide.</p>
+      <div class="mt-6 p-3 bg-white border-2 border-dark rounded-xl">
+        <p class="text-xs font-bold text-brand-orange">🤖 AI Recipe Ready</p>
+        <p class="font-bold text-sm mt-1">Masala Scrambled Eggs</p>
+        <p class="text-xs text-gray-500 mt-0.5">6 steps · 340 kcal · ★★★★☆ Easy</p>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════ FEATURES GRID ═══════════════════════════════════════ -->
+<section id="features" class="container mx-auto px-6 py-20">
+
+  <div class="text-center mb-16">
+    <span class="inline-block px-4 py-1 bg-brand-orange/10 border-2 border-brand-orange rounded-full text-xs font-bold uppercase tracking-widest text-brand-orange mb-4">What We Offer</span>
+    <h2 class="text-4xl md:text-5xl font-serif font-bold">
+      Everything a Cook<br/>Could <span class="heading-underline">Ever Need</span>
+    </h2>
+  </div>
+
+  <!-- Bento grid -->
+  <div class="grid grid-cols-1 md:grid-cols-12 gap-6 auto-rows-auto">
+
+    <!-- Feature 1: AI Recipe Generator — Large card -->
+    <div class="md:col-span-7 bg-white border-2 border-dark rounded-2xl p-8 card-shadow overflow-hidden relative noise-bg">
+      <div class="relative z-10">
+        <span class="inline-block px-3 py-1 bg-brand-orange text-white text-xs font-bold rounded-full mb-4">⭐ Core Feature</span>
+        <h3 class="text-3xl font-serif font-bold mb-3">Ingredient-Based<br/>Recipe Generator</h3>
+        <p class="text-gray-600 text-sm leading-relaxed mb-6 max-w-sm">
+          Type what you have — eggs, onions, leftover rice — and our AI creates a complete, ready-to-cook recipe. No more staring at your pantry wondering what to make.
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <span class="px-3 py-1 bg-brand-yellow border border-dark rounded-full text-xs font-bold">Full Ingredient List</span>
+          <span class="px-3 py-1 bg-brand-yellow border border-dark rounded-full text-xs font-bold">Step-by-Step Guide</span>
+          <span class="px-3 py-1 bg-brand-yellow border border-dark rounded-full text-xs font-bold">Difficulty Level</span>
+          <span class="px-3 py-1 bg-brand-yellow border border-dark rounded-full text-xs font-bold">Cook Time</span>
+        </div>
+      </div>
+      <!-- Mock UI element -->
+      <div class="mt-8 p-4 bg-cream border-2 border-dark rounded-xl relative z-10">
+        <div class="flex items-center gap-2 mb-3">
+          <div class="flex-1 bg-white border border-dark rounded-lg px-3 py-2 text-xs text-gray-400 font-medium">egg, onion, rice, tomato, garlic...</div>
+          <button class="px-4 py-2 bg-brand-orange text-white text-xs font-bold rounded-lg border border-dark btn-shadow-sm">Generate →</button>
+        </div>
+        <div class="flex gap-2 flex-wrap">
+          <span class="px-2 py-1 bg-white border border-dark rounded-full text-[10px] font-bold">🥚 Egg</span>
+          <span class="px-2 py-1 bg-white border border-dark rounded-full text-[10px] font-bold">🧅 Onion</span>
+          <span class="px-2 py-1 bg-white border border-dark rounded-full text-[10px] font-bold">🍚 Rice</span>
+          <span class="px-2 py-1 bg-white border border-dark rounded-full text-[10px] font-bold">🍅 Tomato</span>
+          <span class="px-2 py-1 bg-brand-orange/10 border border-brand-orange text-brand-orange rounded-full text-[10px] font-bold">+ Add</span>
+        </div>
+      </div>
+      <!-- Decorative blobs -->
+      <div class="absolute -bottom-10 -right-10 w-40 h-40 bg-brand-orange/10 rounded-full blur-2xl"></div>
+    </div>
+
+    <!-- Feature 2: Fridge Scanner — Tall card -->
+    <div class="md:col-span-5 bg-dark border-2 border-dark rounded-2xl overflow-hidden card-shadow relative">
+      <img
+        src="fridge_scan.png"
+        alt="Fridge scanner feature"
+        class="w-full h-56 object-cover opacity-80"
+      />
+      <div class="p-6">
+        <span class="inline-block px-3 py-1 bg-brand-green text-dark text-xs font-bold rounded-full mb-3 border border-dark">📸 Vision AI</span>
+        <h3 class="text-2xl font-serif font-bold text-white mb-2">Fridge Image Scanner</h3>
+        <p class="text-gray-400 text-sm leading-relaxed">
+          Snap your fridge. Gemini Vision AI detects every ingredient automatically — vegetables, proteins, sauces, and more — then generates recipes instantly.
+        </p>
+        <div class="mt-4 p-3 bg-white/10 border border-white/20 rounded-xl">
+          <p class="text-[10px] text-gray-400 font-bold uppercase tracking-wide mb-2">Detected Ingredients</p>
+          <div class="flex flex-wrap gap-1.5">
+            <span class="px-2 py-0.5 bg-brand-green/20 border border-brand-green/50 text-brand-green text-[10px] font-bold rounded-full">✓ Chicken</span>
+            <span class="px-2 py-0.5 bg-brand-green/20 border border-brand-green/50 text-brand-green text-[10px] font-bold rounded-full">✓ Spinach</span>
+            <span class="px-2 py-0.5 bg-brand-green/20 border border-brand-green/50 text-brand-green text-[10px] font-bold rounded-full">✓ Yogurt</span>
+            <span class="px-2 py-0.5 bg-brand-green/20 border border-brand-green/50 text-brand-green text-[10px] font-bold rounded-full">✓ Garlic</span>
+            <span class="px-2 py-0.5 bg-white/20 border border-white/30 text-white text-[10px] font-bold rounded-full">+ Edit</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Feature 3: Nutrition Analyzer -->
+    <div class="md:col-span-4 bg-brand-green border-2 border-dark rounded-2xl p-7 card-shadow">
+      <span class="inline-block px-3 py-1 bg-dark text-white text-xs font-bold rounded-full mb-4">🔥 Nutrition</span>
+      <h3 class="text-2xl font-serif font-bold mb-3">Nutrition Analyzer</h3>
+      <p class="text-gray-700 text-sm leading-relaxed mb-5">Track calories, protein, fats, and carbs per recipe. Visual charts and daily goal tracking built right in.</p>
+      <!-- Fake donut chart visual -->
+      <div class="flex items-center gap-4">
+        <div class="relative w-20 h-20 flex-shrink-0">
+          <svg viewBox="0 0 36 36" class="w-full h-full -rotate-90">
+            <circle cx="18" cy="18" r="15.9" fill="none" stroke="#0F0F0F20" stroke-width="3"/>
+            <circle cx="18" cy="18" r="15.9" fill="none" stroke="#FF5C00" stroke-width="3" stroke-dasharray="35 65" stroke-linecap="round"/>
+            <circle cx="18" cy="18" r="15.9" fill="none" stroke="#0F0F0F" stroke-width="3" stroke-dasharray="25 75" stroke-dashoffset="-35" stroke-linecap="round"/>
+            <circle cx="18" cy="18" r="15.9" fill="none" stroke="#4ADE80" stroke-width="3" stroke-dasharray="20 80" stroke-dashoffset="-60" stroke-linecap="round"/>
+          </svg>
+          <div class="absolute inset-0 flex items-center justify-center">
+            <p class="text-[10px] font-extrabold text-center leading-tight">420<br/><span class="text-[8px] font-bold text-gray-600">kcal</span></p>
+          </div>
+        </div>
+        <div class="flex flex-col gap-1.5 text-xs font-semibold">
+          <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm bg-brand-orange border border-dark"></span>Protein 35g</div>
+          <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm bg-dark border border-dark"></span>Carbs 48g</div>
+          <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm bg-brand-green border border-dark"></span>Fat 12g</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Feature 4: Meal Planner -->
+    <div id="meal-planner" class="md:col-span-5 bg-brand-yellow border-2 border-dark rounded-2xl p-7 card-shadow">
+      <span class="inline-block px-3 py-1 bg-dark text-white text-xs font-bold rounded-full mb-4">📅 Weekly Planner</span>
+      <h3 class="text-2xl font-serif font-bold mb-3">AI Meal Planner</h3>
+      <p class="text-gray-700 text-sm leading-relaxed mb-5">Get a full 7-day plan of breakfast, lunch, and dinner — tailored to your fitness goals, dietary needs, and calorie budget.</p>
+      <div class="bg-white border-2 border-dark rounded-xl overflow-hidden">
+        <div class="grid grid-cols-4 text-[10px] font-bold text-center border-b-2 border-dark">
+          <div class="py-1.5 border-r border-dark bg-dark text-white">Meal</div>
+          <div class="py-1.5 border-r border-dark">Mon</div>
+          <div class="py-1.5 border-r border-dark">Tue</div>
+          <div class="py-1.5">Wed</div>
+        </div>
+        <div class="grid grid-cols-4 text-[9px] text-center border-b border-dark/20">
+          <div class="py-2 border-r border-dark/20 font-bold bg-cream">🌅 Breakfast</div>
+          <div class="py-2 border-r border-dark/20">Oats</div>
+          <div class="py-2 border-r border-dark/20">Smoothie</div>
+          <div class="py-2">Eggs</div>
+        </div>
+        <div class="grid grid-cols-4 text-[9px] text-center border-b border-dark/20">
+          <div class="py-2 border-r border-dark/20 font-bold bg-cream">☀️ Lunch</div>
+          <div class="py-2 border-r border-dark/20">Dal Rice</div>
+          <div class="py-2 border-r border-dark/20">Wrap</div>
+          <div class="py-2">Salad</div>
+        </div>
+        <div class="grid grid-cols-4 text-[9px] text-center">
+          <div class="py-2 border-r border-dark/20 font-bold bg-cream">🌙 Dinner</div>
+          <div class="py-2 border-r border-dark/20">Chicken</div>
+          <div class="py-2 border-r border-dark/20">Pasta</div>
+          <div class="py-2">Stir Fry</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Feature 5: Voice Chef -->
+    <div class="md:col-span-3 bg-brand-purple/20 border-2 border-dark rounded-2xl p-7 card-shadow flex flex-col justify-between">
+      <div>
+        <span class="inline-block px-3 py-1 bg-brand-purple text-white text-xs font-bold rounded-full mb-4">🎙️ Hands-Free</span>
+        <h3 class="text-2xl font-serif font-bold mb-3">Voice Chef Assistant</h3>
+        <p class="text-gray-700 text-sm leading-relaxed">Just speak — "Give me a spicy vegetarian dinner under 20 minutes" — and get your recipe hands-free while you cook.</p>
+      </div>
+      <!-- Mic visual -->
+      <div class="mt-6 flex justify-center">
+        <div class="relative">
+          <div class="w-16 h-16 bg-brand-purple border-2 border-dark rounded-full flex items-center justify-center card-shadow cursor-pointer hover:scale-105 transition-transform">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="24" height="24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2H3v2a9 9 0 0 0 8 8.94V23h2v-2.06A9 9 0 0 0 21 12v-2h-2z"/></svg>
+          </div>
+          <!-- Pulse rings -->
+          <div class="absolute inset-0 rounded-full border-2 border-brand-purple/50 animate-ping"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════ INGREDIENTS SECTION ═══════════════════════════════════════ -->
+<section id="ingredients" class="container mx-auto px-6 py-24">
+  <div class="text-center mb-16 relative">
+    <span class="inline-block px-4 py-1 bg-brand-green/30 border-2 border-brand-green rounded-full text-xs font-bold uppercase tracking-widest text-dark mb-4">Farm Fresh</span>
+    <h2 class="text-4xl md:text-5xl font-serif font-bold relative inline-block">
+      Any Ingredient.<br/>
+      Any <span class="text-brand-orange">Cuisine</span>.
+      <svg class="absolute -bottom-4 left-0 w-full text-brand-orange" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3" viewBox="0 0 300 20">
+        <path d="M5 10 Q 75 2 150 10 Q 225 18 295 10"/>
+      </svg>
+    </h2>
+    <p class="text-gray-600 max-w-lg mx-auto mt-8 leading-relaxed">Our AI understands hundreds of ingredients across every cuisine type — from pantry staples to exotic produce.</p>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-8 items-start">
+
+    <!-- Card 1 -->
+    <div class="bg-white rounded-2xl border-2 border-dark p-8 text-center card-shadow">
+      <div class="w-24 h-24 bg-brand-yellow/30 border-2 border-dark rounded-2xl flex items-center justify-center mx-auto mb-6 text-5xl">
+        🥬
+      </div>
+      <h3 class="text-2xl font-serif font-bold mb-4">Vegetables &<br/>Proteins</h3>
+      <p class="text-gray-600 text-sm leading-relaxed">
+        From pantry staples like onions, garlic and tomatoes to proteins like chicken, lentils and tofu — the AI knows how to combine them into balanced, flavorful dishes.
+      </p>
+      <div class="mt-5 flex flex-wrap justify-center gap-2">
+        <span class="px-2 py-1 bg-cream border border-dark rounded-full text-xs font-semibold">🧄 Garlic</span>
+        <span class="px-2 py-1 bg-cream border border-dark rounded-full text-xs font-semibold">🧅 Onion</span>
+        <span class="px-2 py-1 bg-cream border border-dark rounded-full text-xs font-semibold">🥦 Broccoli</span>
+        <span class="px-2 py-1 bg-cream border border-dark rounded-full text-xs font-semibold">🍗 Chicken</span>
+      </div>
+    </div>
+
+    <!-- Card 2 (offset) -->
+    <div class="bg-white rounded-2xl border-2 border-dark p-8 text-center card-shadow md:mt-10">
+      <div class="w-24 h-24 bg-brand-orange/20 border-2 border-dark rounded-2xl flex items-center justify-center mx-auto mb-6 text-5xl">
+        🌶️
+      </div>
+      <h3 class="text-2xl font-serif font-bold mb-4">Spices &<br/>Seasonings</h3>
+      <p class="text-gray-600 text-sm leading-relaxed">
+        Cumin, turmeric, paprika, garam masala — our AI understands spice profiles across Indian, Asian, Mexican, and Mediterranean cooking traditions.
+      </p>
+      <div class="mt-5 flex flex-wrap justify-center gap-2">
+        <span class="px-2 py-1 bg-cream border border-dark rounded-full text-xs font-semibold">🟡 Turmeric</span>
+        <span class="px-2 py-1 bg-cream border border-dark rounded-full text-xs font-semibold">🟠 Paprika</span>
+        <span class="px-2 py-1 bg-cream border border-dark rounded-full text-xs font-semibold">🟤 Cumin</span>
+        <span class="px-2 py-1 bg-cream border border-dark rounded-full text-xs font-semibold">🌿 Basil</span>
+      </div>
+    </div>
+
+    <!-- Card 3 -->
+    <div class="bg-white rounded-2xl border-2 border-dark p-8 text-center card-shadow">
+      <div class="w-24 h-24 bg-brand-green/30 border-2 border-dark rounded-2xl flex items-center justify-center mx-auto mb-6 text-5xl">
+        🥛
+      </div>
+      <h3 class="text-2xl font-serif font-bold mb-4">Dairy, Grains &<br/>Pantry Staples</h3>
+      <p class="text-gray-600 text-sm leading-relaxed">
+        Rice, pasta, flour, yogurt, cheese and oils — the AI transforms everyday pantry items into restaurant-quality meals you'd never expect.
+      </p>
+      <div class="mt-5 flex flex-wrap justify-center gap-2">
+        <span class="px-2 py-1 bg-cream border border-dark rounded-full text-xs font-semibold">🍚 Rice</span>
+        <span class="px-2 py-1 bg-cream border border-dark rounded-full text-xs font-semibold">🧀 Cheese</span>
+        <span class="px-2 py-1 bg-cream border border-dark rounded-full text-xs font-semibold">🥛 Yogurt</span>
+        <span class="px-2 py-1 bg-cream border border-dark rounded-full text-xs font-semibold">🌾 Flour</span>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════ RECIPE REMIX & COOKING MODE ═══════════════════════════════════════ -->
+<section class="container mx-auto px-6 py-20">
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+
+    <!-- Recipe Remix -->
+    <div class="bg-dark text-white border-2 border-dark rounded-2xl p-8 card-shadow relative overflow-hidden">
+      <div class="absolute -top-10 -right-10 w-40 h-40 bg-brand-orange/20 rounded-full blur-2xl"></div>
+      <div class="relative z-10">
+        <span class="inline-block px-3 py-1 bg-brand-orange text-white text-xs font-bold rounded-full mb-6 border border-white/20">🔀 AI Remix</span>
+        <h3 class="text-3xl font-serif font-bold mb-4">Transform Any Recipe Into Something New</h3>
+        <p class="text-gray-400 text-sm leading-relaxed mb-6">
+          Got a recipe you love? Remix it. Make it Vegan, cut the calories, or boost the protein — with one click.
+        </p>
+        <div class="space-y-3">
+          <div class="flex items-center gap-3 p-3 bg-white/10 border border-white/20 rounded-xl hover:bg-white/15 transition-colors cursor-pointer">
+            <span class="text-xl">🌱</span>
+            <div>
+              <p class="text-sm font-bold">Vegan Version</p>
+              <p class="text-xs text-gray-400">Swap meat & dairy for plant-based alternatives</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 p-3 bg-white/10 border border-white/20 rounded-xl hover:bg-white/15 transition-colors cursor-pointer">
+            <span class="text-xl">⚡</span>
+            <div>
+              <p class="text-sm font-bold">Low-Calorie Version</p>
+              <p class="text-xs text-gray-400">Lighter methods, reduced oils, same great taste</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 p-3 bg-brand-orange/20 border border-brand-orange/50 rounded-xl hover:bg-brand-orange/30 transition-colors cursor-pointer">
+            <span class="text-xl">💪</span>
+            <div>
+              <p class="text-sm font-bold">High-Protein Version</p>
+              <p class="text-xs text-gray-400">Added protein sources, optimized macros</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cooking Assistant Mode -->
+    <div class="bg-cream border-2 border-dark rounded-2xl p-8 card-shadow relative overflow-hidden">
+      <div class="absolute -bottom-10 -left-10 w-40 h-40 bg-brand-green/20 rounded-full blur-2xl"></div>
+      <div class="relative z-10">
+        <span class="inline-block px-3 py-1 bg-brand-green border border-dark text-dark text-xs font-bold rounded-full mb-6">👨‍🍳 Step-by-Step</span>
+        <h3 class="text-3xl font-serif font-bold mb-4">Cooking Assistant Mode</h3>
+        <p class="text-gray-600 text-sm leading-relaxed mb-6">
+          Follow every step in real time. Built-in timers, voice guidance, and progress tracking — optimized for one-hand mobile use while you cook.
+        </p>
+        <!-- Step UI mock -->
+        <div class="bg-white border-2 border-dark rounded-xl p-4 space-y-3">
+          <div class="flex items-start gap-3">
+            <div class="w-6 h-6 bg-brand-green border border-dark rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">✓</div>
+            <p class="text-sm text-gray-400 line-through">Heat oil in a pan over medium heat</p>
+          </div>
+          <div class="flex items-start gap-3">
+            <div class="w-6 h-6 bg-dark text-white border border-dark rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">2</div>
+            <div>
+              <p class="text-sm font-bold">Add onions and sauté until golden</p>
+              <div class="mt-2 flex items-center gap-2">
+                <div class="flex-1 h-1.5 bg-brand-orange/20 rounded-full overflow-hidden">
+                  <div class="h-full bg-brand-orange rounded-full w-2/3"></div>
+                </div>
+                <span class="text-xs font-bold text-brand-orange">4:12</span>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-start gap-3 opacity-40">
+            <div class="w-6 h-6 bg-dark/20 border border-dark/30 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">3</div>
+            <p class="text-sm">Add spices and cook for 2 minutes</p>
+          </div>
+        </div>
+        <!-- Progress -->
+        <div class="mt-4 flex items-center justify-between">
+          <p class="text-xs font-bold text-gray-500">Step 2 of 7</p>
+          <div class="flex gap-1.5">
+            <button class="px-4 py-2 bg-dark text-white text-xs font-bold rounded-lg border border-dark btn-shadow-sm">Next Step →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════ SOCIAL PROOF ═══════════════════════════════════════ -->
+<section class="container mx-auto px-6 py-16">
+  <div class="bg-dark text-white border-2 border-dark rounded-2xl p-10 md:p-16 card-shadow relative overflow-hidden">
+    <div class="absolute top-0 right-0 w-64 h-64 bg-brand-orange/10 rounded-full blur-3xl"></div>
+    <div class="absolute bottom-0 left-0 w-64 h-64 bg-brand-green/10 rounded-full blur-3xl"></div>
+
+    <div class="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
+      <div>
+        <span class="inline-block px-3 py-1 bg-brand-yellow text-dark text-xs font-bold rounded-full mb-6 border border-dark">❤️ Loved by Cooks</span>
+        <h2 class="text-4xl font-serif font-bold mb-4">"What's Cookin' changed how I think about leftovers."</h2>
+        <p class="text-gray-400 leading-relaxed text-sm">Before this app, I'd throw away perfectly good ingredients because I didn't know what to do with them. Now I just snap my fridge and get 5 recipe options in seconds.</p>
+        <div class="flex items-center gap-3 mt-6">
+          <div class="w-10 h-10 bg-brand-orange rounded-full border-2 border-white flex items-center justify-center text-white font-bold text-sm">A</div>
+          <div>
+            <p class="font-bold text-sm">Ananya R.</p>
+            <p class="text-xs text-gray-400">Home Cook, Bangalore</p>
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-4">
+        <div class="p-5 bg-white/10 border border-white/20 rounded-xl">
+          <p class="text-3xl font-extrabold text-brand-yellow">50K+</p>
+          <p class="text-sm text-gray-400 mt-1">Recipes Generated</p>
+        </div>
+        <div class="p-5 bg-white/10 border border-white/20 rounded-xl">
+          <p class="text-3xl font-extrabold text-brand-green">4.9★</p>
+          <p class="text-sm text-gray-400 mt-1">Average Rating</p>
+        </div>
+        <div class="p-5 bg-white/10 border border-white/20 rounded-xl">
+          <p class="text-3xl font-extrabold text-brand-orange">12K+</p>
+          <p class="text-sm text-gray-400 mt-1">Active Cooks</p>
+        </div>
+        <div class="p-5 bg-white/10 border border-white/20 rounded-xl">
+          <p class="text-3xl font-extrabold text-brand-purple">30%</p>
+          <p class="text-sm text-gray-400 mt-1">Less Food Waste</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════ FINAL CTA ═══════════════════════════════════════ -->
+<section class="container mx-auto px-6 py-20">
+  <div class="bg-brand-orange border-2 border-dark rounded-2xl p-12 md:p-20 text-center card-shadow relative overflow-hidden noise-bg">
+    <div class="absolute top-0 right-0 w-56 h-56 bg-white/10 rounded-full blur-3xl"></div>
+    <div class="absolute bottom-0 left-10 w-40 h-40 bg-dark/10 rounded-full blur-2xl"></div>
+    <div class="relative z-10">
+      <span class="inline-block px-4 py-1.5 bg-white/20 border border-white/40 rounded-full text-white text-xs font-bold uppercase tracking-widest mb-8">Start For Free</span>
+      <h2 class="text-4xl md:text-6xl font-serif font-bold text-white mb-6 leading-tight">
+        Stop Wondering.<br/>Start <span class="italic">Cooking</span>.
+      </h2>
+      <p class="text-white/80 text-lg mb-10 max-w-md mx-auto leading-relaxed">
+        Join 12,000+ home cooks who turned their random ingredients into delicious meals using AI.
+      </p>
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+        <a href="#" id="cta-main-btn" class="px-10 py-4 bg-white text-dark font-bold text-sm rounded-md border-2 border-dark btn-shadow hover:bg-cream transition-colors">
+          Get Started Free →
+        </a>
+        <a href="#" id="cta-secondary-btn" class="px-10 py-4 bg-transparent text-white font-semibold text-sm rounded-md border-2 border-white/60 hover:border-white hover:bg-white/10 transition-colors">
+          See the Menu
+        </a>
+      </div>
+      <p class="text-white/60 text-xs mt-6">No credit card required · Free plan available · Cancel anytime</p>
+    </div>
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════ FOOTER ═══════════════════════════════════════ -->
+<footer class="container mx-auto px-6 pt-16 pb-10">
+  <div class="border-t-2 border-dark pt-10">
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
+      <!-- Brand -->
+      <div class="md:col-span-1">
+        <a href="#" class="flex items-center gap-2 mb-4">
+          <div class="w-8 h-8 bg-brand-orange border-2 border-dark rounded-md flex items-center justify-center btn-shadow-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="16" height="16"><path d="M11 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6v18Zm2 0V3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6Z"/></svg>
+          </div>
+          <span class="font-extrabold tracking-tight">What's Cookin'</span>
+        </a>
+        <p class="text-gray-500 text-sm leading-relaxed">AI-powered cooking assistant. Turn any ingredients into chef-level meals.</p>
+      </div>
+
+      <!-- Links -->
+      <div>
+        <h4 class="font-bold text-sm mb-4 uppercase tracking-wide">Product</h4>
+        <ul class="space-y-2 text-sm text-gray-600">
+          <li><a href="#" class="hover:text-brand-orange transition-colors">Features</a></li>
+          <li><a href="#" class="hover:text-brand-orange transition-colors">Pricing</a></li>
+          <li><a href="#" class="hover:text-brand-orange transition-colors">Community</a></li>
+          <li><a href="#" class="hover:text-brand-orange transition-colors">Meal Planner</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4 class="font-bold text-sm mb-4 uppercase tracking-wide">Company</h4>
+        <ul class="space-y-2 text-sm text-gray-600">
+          <li><a href="#" class="hover:text-brand-orange transition-colors">About</a></li>
+          <li><a href="#" class="hover:text-brand-orange transition-colors">Blog</a></li>
+          <li><a href="#" class="hover:text-brand-orange transition-colors">Careers</a></li>
+          <li><a href="#" class="hover:text-brand-orange transition-colors">Contact</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4 class="font-bold text-sm mb-4 uppercase tracking-wide">Legal</h4>
+        <ul class="space-y-2 text-sm text-gray-600">
+          <li><a href="#" class="hover:text-brand-orange transition-colors">Privacy Policy</a></li>
+          <li><a href="#" class="hover:text-brand-orange transition-colors">Terms of Service</a></li>
+          <li><a href="#" class="hover:text-brand-orange transition-colors">Cookie Policy</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="flex flex-col md:flex-row items-center justify-between gap-4 pt-8 border-t border-dark/20">
+      <p class="text-xs text-gray-400">© 2026 What's Cookin'. All rights reserved. Built with Gemini AI.</p>
+      <div class="flex items-center gap-4">
+        <span class="px-3 py-1 bg-brand-green/20 border border-brand-green rounded-full text-xs font-bold text-dark">🤖 Powered by Gemini</span>
+        <span class="px-3 py-1 bg-brand-orange/10 border border-brand-orange rounded-full text-xs font-bold text-brand-orange">🔥 Firebase</span>
+        <span class="px-3 py-1 bg-dark text-white rounded-full text-xs font-bold">▲ Vercel</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</main>
+
+<script>
+  // Smooth scroll for anchor links
+  document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+    anchor.addEventListener('click', function (e) {
+      const target = document.querySelector(this.getAttribute('href'));
+      if (target) {
+        e.preventDefault();
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  });
+
+  // Intersection Observer for scroll-in animations
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.style.opacity = '1';
+        entry.target.style.transform = 'translateY(0)';
+      }
+    });
+  }, { threshold: 0.1 });
+
+  // Animate cards on scroll
+  document.querySelectorAll('.card-shadow, .card-shadow-sm').forEach(el => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(24px)';
+    el.style.transition = 'opacity 0.5s ease, transform 0.5s ease, box-shadow 0.2s ease';
+    observer.observe(el);
+  });
+</script>
+
+</body>
+</html>
